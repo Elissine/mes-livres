@@ -1,5 +1,5 @@
 /* Mes livres — garde l'appli disponible même sans réseau */
-const C = 'mes-livres-v1';
+const C = 'mes-livres-v2';
 const SHELL = ['./', 'index.html', 'lire.html', 'store.js', 'manifest.webmanifest', 'font/lexend.css',
   'font/lexend-400.woff2', 'font/lexend-600.woff2', 'font/lexend-800.woff2', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

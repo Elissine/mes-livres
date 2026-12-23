@@ -191,10 +191,10 @@ html,body{height:100%;overflow:hidden}
 const $=id=>document.getElementById(id);
 const au=$('au'),txt=$('txt');
 const ID=new URLSearchParams(location.search).get('id')||'';const KEY='livre-'+ID;
-let want=-1,book=null,lex={},T=0,words=[],spans=[],cur=-1,raf=0,sample=null,tts=null,db=null,uid=null;
+let pend=-1,everPlayed=false,resumeAt=-1,resumeN=0,resumeUntil=0,want=-1,book=null,lex={},T=0,words=[],spans=[],cur=-1,raf=0,sample=null,tts=null,db=null,uid=null;
 let st={track:0,time:0,fs:26,rate:1,mode:'now',pics:1,known:{},kept:[]};
 try{Object.assign(st,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
-const save=()=>{if(!book)return;st.track=T;st.time=(want>1?want:au.currentTime)||st.time;st.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){};try{Store.setState(ID,JSON.parse(JSON.stringify(st))).catch(()=>{})}catch(e){}};
+const save=()=>{if(!book)return;st.track=T;st.time=((resumeAt>2&&au.currentTime<resumeAt-2)?resumeAt:(!everPlayed&&pend>=0)?pend:au.currentTime)||0;st.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){};try{Store.setState(ID,JSON.parse(JSON.stringify(st))).catch(()=>{})}catch(e){}};
 let dbTimer=0,dbBusy=0,dbReady=false;const dbPath=()=>'data/users/'+uid+'/livre';const dbWrite=()=>{if(!db||!uid||dbBusy||!dbReady)return;dbBusy=1;db.doc(dbPath()).set({s:JSON.stringify(st)}).then(()=>{memOk=true;memState()}).catch(()=>{memOk=false;memState()}).finally(()=>{dbBusy=0})};const saveDb=now=>{if(!db||!uid)return;clearTimeout(dbTimer);if(now===true)dbWrite();else dbTimer=setTimeout(dbWrite,1500)};
 let memOk=true;function memState(){let ls=false;try{localStorage.setItem('bcj-t','1');ls=localStorage.getItem('bcj-t')==='1'}catch(e){}
  const m=$('mem');if(!m)return;m.textContent=memOk?'✔ Dans ce téléphone : tu retrouves ta page même après avoir fermé l\'appli.':'⚠ Pas connecté à claude.ai : je risque d\'oublier ta page quand tu fermes.'}
@@ -241,7 +241,7 @@ setInterval(()=>{if(!au.paused&&!document.hidden&&Date.now()-(tick.last||0)>150)
 setInterval(()=>{if(au.paused||cur<0||!spans[cur]||!userAt||Date.now()-userAt<4500)return;userAt=0;lastScroll=0;
  const r=spans[cur].getBoundingClientRect(),tp=$('top').getBoundingClientRect().bottom,bb=$('bar').getBoundingClientRect().top;follow(r,tp,bb)},500);
 function tick(){cancelAnimationFrame(raf);tick.last=Date.now();
- const t=au.currentTime;const i=find(t+0.05);
+ const t=(!everPlayed&&pend>=0)?pend:((resumeAt>2&&au.currentTime<resumeAt-2)?resumeAt:au.currentTime);const i=find(t+0.05);
  if(i!==cur){if(cur>=0&&spans[cur])spans[cur].classList.remove('cur');cur=i;scene();
   if(i>=0&&spans[i]){spans[i].classList.add('cur');const r=spans[i].getBoundingClientRect(),vh=innerHeight,tp=$('top').getBoundingClientRect().bottom,bb=$('bar').getBoundingClientRect().top;
    if(Date.now()-userAt>4500)follow(r,tp,bb)}}
@@ -267,19 +267,24 @@ au.addEventListener('playing',()=>{icon(1);resync()});au.addEventListener('play'
 au.addEventListener('timeupdate',()=>{if(document.hidden)return;if(!au.paused&&Date.now()-(tick.last||0)>800)resync()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(resync,150)});addEventListener('pageshow',()=>setTimeout(resync,150));
 for(const ev of ['seeked','emptied','stalled','error','ended','waiting'])au.addEventListener(ev,()=>{fLog.push(ev+'@'+Math.round(au.currentTime));if(fLog.length>60)fLog.splice(0,20)});
-let seekN=0;function fixSeek(){if(want>1&&Math.abs(au.currentTime-want)>2&&au.duration&&seekN<3){seekN++;fLog.push('seek'+seekN+' '+Math.round(au.currentTime)+'→'+Math.round(want));au.currentTime=Math.min(want,au.duration-1)}else if(au.currentTime>0.5||want<=1||seekN>=3)want=-1}
+const curPos=()=>(!everPlayed&&pend>=0)?pend:(au.currentTime||0);
+const setPos=x=>{x=Math.max(0,Math.min(x,(au.duration||1e9)-0.5));if(!everPlayed){pend=x;want=x}else{au.currentTime=x}};
+au.addEventListener('playing',()=>{everPlayed=true;pend=-1;want=-1});
+let seekN=0;function fixSeek(){return;if(want>1&&Math.abs(au.currentTime-want)>2&&au.duration&&seekN<3){seekN++;fLog.push('seek'+seekN+' '+Math.round(au.currentTime)+'→'+Math.round(want));au.currentTime=Math.min(want,au.duration-1)}else if(au.currentTime>0.5||want<=1||seekN>=3)want=-1}
 au.addEventListener('canplay',fixSeek);au.addEventListener('playing',fixSeek);
-function load(t,time,play){seekN=0;T=t;au.src=book.tracks[t].f;render();want=time||0;au.addEventListener('loadedmetadata',function f(){au.removeEventListener('loadedmetadata',f);au.currentTime=Math.min(want,au.duration-1);applyLook();$('tEnd').textContent=fmt(au.duration);tick();if(play)doPlay()});save()}
+function load(t,time,play){seekN=0;everPlayed=false;pend=time||0;T=t;au.src=book.tracks[t].f;render();want=time||0;au.addEventListener('loadedmetadata',function f(){au.removeEventListener('loadedmetadata',f);if(play){try{au.currentTime=Math.min(want,au.duration-1)}catch(e){}}applyLook();$('tEnd').textContent=fmt(au.duration);tick();if(play)doPlay()});save()}
 const icon=p=>$('icon').innerHTML=p?'<path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor"/>':'<path d="M8 5v14l11-7z" fill="currentColor"/>';
-function doPlay(){au.playbackRate=st.rate;au.play().then(()=>{icon(1);$('hello').style.display='none';$('hMark').style.display='none';$('hGo').hidden=true;cancelAnimationFrame(raf);tick()}).catch(()=>toast('Touche encore le bouton pour lancer la lecture'))}
+function keepResume(){if(resumeAt<2||Date.now()>resumeUntil){resumeAt=-1;return}if(au.currentTime<resumeAt-2&&resumeN<6){resumeN++;try{au.currentTime=resumeAt}catch(e){}}else if(Math.abs(au.currentTime-resumeAt)<=2&&!au.paused&&au.currentTime>0.5){resumeAt=-1}}
+for(const ev of ['playing','timeupdate','canplay','loadeddata'])au.addEventListener(ev,keepResume);
+function doPlay(){const tgt=curPos();resumeAt=tgt;resumeN=0;resumeUntil=Date.now()+8000;au.playbackRate=st.rate;au.play().then(()=>{icon(1);$('hello').style.display='none';$('hMark').style.display='none';$('hGo').hidden=true;cancelAnimationFrame(raf);tick()}).catch(()=>toast('Touche encore le bouton pour lancer la lecture'))}
 function doPause(){au.pause();icon(0);save();saveDb(true);const ks=st.kept.filter(k=>!st.known[k.n]);if(ks.length&&st.mode==='later'){toast('On regarde les mots que tu as gardés');setTimeout(()=>review(ks.slice()),700)}}
 $('play').onclick=()=>au.paused?doPlay():doPause();
-$('back').onclick=()=>{want=-1;au.currentTime=Math.max(0,au.currentTime-10);tick()};
-$('fwd').onclick=()=>{want=-1;au.currentTime=Math.min(au.duration-0.5,au.currentTime+10);tick()};
+$('back').onclick=()=>{resumeAt=-1;setPos(curPos()-10);tick();save()};
+$('fwd').onclick=()=>{resumeAt=-1;setPos(curPos()+10);tick();save()};
 const speeds=[0.75,0.85,1,1.15,1.3];
 $('speed').onclick=()=>{const i=speeds.findIndex(s=>s>=st.rate-0.01);st.rate=speeds[(i+1)%speeds.length];applyLook();save();toast(st.rate<1?'Plus lentement':st.rate>1?'Plus vite':'Vitesse normale')};
 $('seek').oninput=()=>{seeking=true;$('tNow').textContent=fmt($('seek').value/1000*au.duration)};
-$('seek').onchange=()=>{want=-1;seeking=false;au.currentTime=$('seek').value/1000*au.duration;tick();save()};
+$('seek').onchange=()=>{resumeAt=-1;seeking=false;setPos($('seek').value/1000*au.duration);tick();save()};
 au.onended=()=>{if(T<book.tracks.length-1){load(T+1,0,true);$('sc').scrollTo(0,0)}else{icon(0);toast('Bravo, tu as fini le livre !')}};
 au.onpause=()=>icon(0);
 setInterval(()=>{if(!au.paused){save();updWhere()}},3000);
@@ -336,7 +341,7 @@ $('rRate').oninput=e=>{st.rate=+e.target.value;applyLook();save()};
 $('mode').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.mode=b.dataset.m;applyLook();save();toast(st.mode==='now'?'Je t\'explique tout de suite':'Je garde les mots pour la pause')};
 $('pics').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.pics=+b.dataset.p;applyLook();save()};
 $('bChap').onclick=()=>{$('mP').value=T+1;$('mM').value=Math.floor((au.currentTime||0)/60);const c=chapterAt(T,au.currentTime||0);$('chaps').innerHTML=book.chaps.map((x,j)=>'<button data-j="'+j+'"'+(x===c?' class="here"':'')+'>'+esc(x.n.replace(/[,.]+$/,''))+(x.title?' : '+esc(x.title):'')+'</button>').join('');$('sChap').classList.add('on')};
-$('chaps').onclick=e=>{const b=e.target.closest('button[data-j]');if(!b)return;const x=book.chaps[+b.dataset.j];$('sChap').classList.remove('on');const was=!au.paused;if(x.t!==T)load(x.t,x.s,was);else{au.currentTime=x.s;tick()}};
+$('chaps').onclick=e=>{const b=e.target.closest('button[data-j]');if(!b)return;const x=book.chaps[+b.dataset.j];$('sChap').classList.remove('on');const was=!au.paused;if(x.t!==T)load(x.t,x.s,was);else{setPos(x.s);tick();save()}};
 
 /* ---------- démarrage ---------- */
 (async()=>{try{
